@@ -27,7 +27,11 @@ def load() -> dict:
 
 def predict(text: str, top_k: int = 5) -> tuple[float, list[str]]:
     """詐欺である確率 (0〜1) と、詐欺側に効いた文字列 (上位) を返す。"""
-    pipe = load()["pipeline"]
+    model = load()
+    pipe = model["pipeline"]
+    if model.get("normalize") == "t2s":  # 学習時と同じ正規化 (繁体字→簡体字)
+        from .textnorm import to_simplified
+        text = to_simplified(text)
     score = float(pipe.predict_proba([text])[0, 1])
     tfidf, clf = pipe.named_steps["tfidf"], pipe.named_steps["clf"]
     x = tfidf.transform([text])

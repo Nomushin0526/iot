@@ -372,3 +372,12 @@ def test_slack_bot_token_and_webhook(monkeypatch):
     monkeypatch.setattr(config, "SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T/B/x")
     ok, info = notify.send_slack("テスト")
     assert ok and sent[-1][0].startswith("https://hooks.slack.com") and "Authorization" not in sent[-1][1]
+
+
+def test_traditional_chinese_normalized():
+    """Whisper が繁体字で書き起こしても、簡体字のパターンで拾えること (実際の入管かたりの留守電で起きた)。"""
+    from checker.textnorm import to_simplified
+    assert to_simplified("請按一 出入國管理局") == "请按一 出入国管理局"
+    r = keyword_score("出入國管理局通知，您的護照涉嫌洗錢，請按一")
+    assert "大使館・入管・国際宅配" in r.reasons and "中国語の詐欺定型句" in r.reasons
+    assert all(p in "出入國管理局通知，您的護照涉嫌洗錢，請按一" for p in r.phrases)  # ハイライトは元の文の語句

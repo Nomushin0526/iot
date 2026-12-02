@@ -10,6 +10,7 @@
 """
 import argparse
 import json
+import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +22,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
 from common import DATA, ROOT, read_jsonl
+
+sys.path.insert(0, str(ROOT.parent))  # リポジトリ直下 (checker パッケージ) を読めるように
+from checker.textnorm import to_simplified  # noqa: E402  判定時と同じ正規化 (繁体字→簡体字)
 
 MODEL_PATH = ROOT.parent / "models" / "scam_clf.joblib"
 
@@ -50,6 +54,8 @@ def main():
     args = ap.parse_args()
 
     train, val = read_jsonl(DATA / "train.jsonl"), read_jsonl(DATA / "val.jsonl")
+    for r in train + val:
+        r["text"] = to_simplified(r["text"])
     if not train:
         raise SystemExit("data/train.jsonl がありません。先に 03 → 04 を実行してください。")
     sources = defaultdict(int)
@@ -89,6 +95,7 @@ def main():
         "sources": dict(sources),
         "val_metrics": m,
         "C": args.C,
+        "normalize": "t2s",  # checker/classifier.py が判定前に同じ変換をかける
     }, args.out)
     print(f"\nsaved -> {args.out} ({args.out.stat().st_size / 1024:.0f} KB)")
 
@@ -100,7 +107,7 @@ def main():
         "あ、もしもしお母さんだけど、週末そっちに行くね。また電話するね。",
     ]
     print("\n例:")
-    for s, p in zip(samples, final.predict_proba(samples)[:, 1]):
+    for s, p in zip(samples, final.predict_proba([to_simplified(x) for x in samples])[:, 1]):
         print(f"  {p:.2f}  {s}")
 
 

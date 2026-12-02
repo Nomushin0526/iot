@@ -74,7 +74,7 @@ KEYWORDS = [
     (r"示談金?|会社のお金|小切手|カバン.{0,6}(忘れ|なくし)", 0.45, "示談・紛失したお金"),
     (r"誰にも言わない|内緒|家族に.{0,4}(言わ|話さ)", 0.4, "口止め"),
     (r"(俺|おれ|オレ)(だけど|だよ|、俺)", 0.25, "名乗らない身内"),
-    (r"大使館|领事馆|大使馆|入国管理|入管|出入境|移民局|Immigration|Embassy|customs|海关|DHL|FedEx", 0.4, "大使館・入管・国際宅配"),
+    (r"大使館|领事馆|大使馆|入国管理|入管|出入境|出入国|移民局|Immigration|Embassy|customs|海关|DHL|FedEx", 0.4, "大使館・入管・国際宅配"),
     (r"包裹|签证|护照|洗钱|涉嫌|警方|按[0-9一二九]", 0.4, "中国語の詐欺定型句"),
     (r"suspend|warrant|arrest|legal action|press [0-9]", 0.4, "英語: 脅し・番号を押す指示"),
     (r"social security|SSN|identity theft|compromised", 0.45, "英語: 社会保障番号・個人情報"),
@@ -93,12 +93,16 @@ SAFE_KEYWORDS = [
 def keyword_score(text: str) -> ContentResult:
     if not text.strip():
         return ContentResult(0.0, [], ["文字起こしが空"], "keyword")
+    from .textnorm import to_simplified
+    simplified = to_simplified(text)
+    # 繁体字の中国語 (請按・出入國) も簡体字のパターン (请按・出入境) で拾えるよう両方で探す
+    haystack = text if simplified == text else text + "\n" + simplified
     remain, phrases, reasons = 1.0, [], []
     for pat, w, label in KEYWORDS:
-        hits = [m.group(0) for m in re.finditer(pat, text, flags=re.I)]
+        hits = [m.group(0) for m in re.finditer(pat, haystack, flags=re.I)]
         if hits:
             remain *= 1 - w
-            phrases += hits
+            phrases += [h for h in hits if h in text]  # ハイライトは元の文にある語句だけ
             reasons.append(label)
     score = 1 - remain
     for pat, w in SAFE_KEYWORDS:

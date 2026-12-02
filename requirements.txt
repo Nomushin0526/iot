@@ -10,3 +10,4 @@ openai
 anthropic
 # 学習した軽量分類器 (scam_voicemail/scripts/05_train_classifier.py) を使う場合
 scikit-learn
+opencc-python-reimplemented   # 繁体字→簡体字 (Whisper が繁体字で書き起こすことがあるため)
