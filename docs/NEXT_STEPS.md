@@ -103,25 +103,48 @@ cp ~/iot/data/eval_set.example.csv ~/iot/data/eval_set.csv
 | label | 1 = 詐欺、0 = 正常 |
 | category | 種類のメモ（refund / police / relative / normal_auto / normal_personal など） |
 
+## 講義の3時間で終わらせる計画
+
+**講義の前に済ませておくこと**（家や空き時間に）
+
+- [ ] 手順2: 本番のモデルを学習しておく（`05_train_classifier.py`）
+- [ ] 手順3: 評価用の音声を集めて `~/iot/data/eval_audio/` に入れ、`data/eval_set.csv` を作る（詐欺10件・正常10件が目安）
+- [ ] 手順4の①: 文字起こしだけ済ませる（`--transcribe-only`）。20件で10〜20分ほど
+- [ ] 7セグ・バーグラフ・LED・キーパッドが動くことを `diag_display.py` で確認しておく
+
+**講義の3時間**
+
+| 時間 | やること |
+|---|---|
+| 0:00〜0:15 | 配線・起動確認（`run_server.py` を起動し、キーパッドで `05012345678#` → 黄・危険度4） |
+| 0:15〜1:15 | 手順4の②: `--backend all` で3方式を比較（Gemma が遅ければ `classifier,keyword` に絞る） |
+| 1:15〜1:45 | 間違えた音声を `eval_set.results.csv` で見て、なぜ間違えたかを考える（発表のネタ） |
+| 1:45〜2:15 | デモの撮影（キーパッドで国際電話・050・携帯を入力 → LED・7セグ・Slack 通知） |
+| 2:15〜3:00 | 提出物のまとめ（目標・要素・進み具合・写真/動画・ソースコード） |
+
 ## 4. 3つの判定方式を評価・比較する
 
 同じ評価データで、内容判定の方式だけを変えて比べる。サーバー（`run_server.py`）は止めてから実行する。
 
-```bash
-cd ~/iot && ~/iot-venv/bin/python -m checker.evaluate --csv data/eval_set.csv --backend classifier
-```
+**① 文字起こしだけ先にやっておく**（一番時間がかかる。講義の前に済ませる）
 
 ```bash
-cd ~/iot && ~/iot-venv/bin/python -m checker.evaluate --csv data/eval_set.csv --backend keyword
+cd ~/iot && ~/iot-venv/bin/python -m checker.evaluate --csv data/eval_set.csv --transcribe-only
 ```
+
+- 結果は `data/eval_set.transcripts.jsonl` に保存され、次からは文字起こしをやり直さない
+- 1件ごとに「音声の長さ → 文字起こしにかかった秒数」と文字起こしの冒頭が出る。**Pi 5 での処理時間**として発表に使える
+- 文字起こしの中身がおかしい（無音・別人の声など）ものは、ここで気づいて差し替える
+
+**② 3つの方式をまとめて比べる**
 
 ```bash
-cd ~/iot && ~/iot-venv/bin/python -m checker.evaluate --csv data/eval_set.csv --backend ollama
+cd ~/iot && ~/iot-venv/bin/python -m checker.evaluate --csv data/eval_set.csv --backend all
 ```
 
-- 出力: 正解率・**検出率**（詐欺を詐欺と言えた割合）・**誤検知率**（正常を詐欺と言った割合）・混同行列・しきい値ごとの表
-- ollama（Gemma）は1件に数十秒〜数分かかる。20件なら30分程度見ておく
-- 文字起こし（Whisper）も毎回走るので、その時間も含まれる
+- 学習モデル・キーワード・Gemma（Ollama が動いていれば）の順に判定し、最後に**比較表**が出る
+- 1件ごとの結果（文字起こし・危険度・判定時間）は `data/eval_set.results.csv` に保存される（表計算ソフトで開ける）
+- Gemma は1件に数十秒〜数分かかる。時間が足りないときは `--backend classifier,keyword` で速い2つだけ比べる
 
 **発表用のまとめ方（例）**
 
