@@ -11,6 +11,7 @@ LED・7セグ・バーグラフで本人に、Slack で家族に知らせる装�
 | `deploy/fraud-checker.service` | 自動起動用 systemd サービス |
 | `tests/` | PC で動くテスト（GPIO は模擬ピン） |
 | [`scam_voicemail/`](scam_voicemail/) | 内容判定モデル用データセットの構築パイプライン |
+| [`docs/LAST_DAY.md`](docs/LAST_DAY.md) | **最終制作日の手順**（コマンドを順に実行するだけ） |
 | [`docs/EVAL_RESULTS.md`](docs/EVAL_RESULTS.md) | **実際の音声9件での評価結果と考察**（学習モデル・キーワード・Gemma の比較） |
 | [`docs/NEXT_STEPS.md`](docs/NEXT_STEPS.md) | **残りの作業の手順**（モデルの学習・評価用データ・評価・Slack・iPhone） |
 

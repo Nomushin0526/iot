@@ -45,19 +45,33 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def transcribe(path: str) -> Transcript:
-    model = get_model()
-    t = time.time()
+# VAD (無音を飛ばす) は幻覚を減らすが、機械的な合成音声の自動音声では話し声まで捨てることがある
+# (実際の警察公開音声で 14.7秒 → 2文だけになった)。1秒あたりこの文字数を下回ったら VAD なしでやり直す
+MIN_CHARS_PER_SEC = 2.0
+
+
+def _run(model, path: str, vad: bool):
     segments, info = model.transcribe(
         path,
         language=config.WHISPER_LANGUAGE or None,  # None で自動判定 (国際電話の英語・中国語に対応)
         beam_size=1,          # Pi では速度優先
-        vad_filter=True,      # 無音を飛ばして幻覚を減らす
+        vad_filter=vad,       # 無音を飛ばして幻覚を減らす
         condition_on_previous_text=False,
     )
-    text = "".join(s.text for s in segments)  # ジェネレーターなのでここで実際に処理が走る
+    return clean("".join(s.text for s in segments)), info  # ジェネレーターなのでここで実際に処理が走る
+
+
+def transcribe(path: str) -> Transcript:
+    model = get_model()
+    t = time.time()
+    text, info = _run(model, path, vad=True)
+    if info.duration >= 5 and len(text) < info.duration * MIN_CHARS_PER_SEC:
+        retry, retry_info = _run(model, path, vad=False)
+        print(f"[whisper] 文字起こしが短すぎる ({len(text)}文字/{info.duration:.0f}秒) → VADなしで再実行: {len(retry)}文字")
+        if len(retry) > len(text):
+            text, info = retry, retry_info
     return Transcript(
-        text=clean(text),
+        text=text,
         language=info.language,
         language_prob=round(info.language_probability, 3),
         audio_sec=round(info.duration, 1),
