@@ -43,6 +43,37 @@ cd ~/iot/scam_voicemail/scripts && ~/iot-venv/bin/python 05_train_classifier.py
 | 警察: クレジットカード未納（624469.mp3） | `scam_police2.mp3` |
 | アイシティ | `normal_shop.m4a` |
 
+6件を USB メモリなどからラズパイの**ダウンロード**フォルダ（`~/Downloads`）に元の名前のままコピーしたら、
+次のコマンドで名前を付け直しながら移せる（1行ずつ実行）:
+
+```bash
+mkdir -p ~/iot/data/eval_audio
+```
+
+```bash
+mv ~/Downloads/voicemail-C21B5A08*.m4a ~/iot/data/eval_audio/scam_docomo.m4a
+```
+
+```bash
+mv ~/Downloads/voicemail-29F21036*.m4a ~/iot/data/eval_audio/scam_immigration1.m4a
+```
+
+```bash
+mv ~/Downloads/voicemail-1AA02332*.m4a ~/iot/data/eval_audio/scam_immigration2.m4a
+```
+
+```bash
+mv ~/Downloads/voicemail-D5A37837*.m4a ~/iot/data/eval_audio/normal_shop.m4a
+```
+
+```bash
+mv ~/Downloads/619804.mp3 ~/iot/data/eval_audio/scam_police_stop.mp3
+```
+
+```bash
+mv ~/Downloads/624469.mp3 ~/iot/data/eval_audio/scam_police2.mp3
+```
+
 確認（10件並べば OK）:
 
 ```bash
