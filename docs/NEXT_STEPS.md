@@ -26,13 +26,9 @@
 
 データが `main` に入ったと連絡が来たら実行する。
 
-**① 仮のデータを消す**（消さないと `git pull` が「同じ名前のファイルがある」で止まる）
+（学習データは Git に入っている。消してしまったら `cd ~/iot && git checkout -- scam_voicemail/data` で戻せる）
 
-```bash
-cd ~/iot/scam_voicemail/data && rm -f train.jsonl val.jsonl dataset.jsonl processed/*.jsonl
-```
-
-**② 取り込んで学習する**
+**取り込んで学習する**
 
 ```bash
 cd ~/iot && git pull && cd scam_voicemail/scripts && ~/iot-venv/bin/python 05_train_classifier.py
