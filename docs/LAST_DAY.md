@@ -11,10 +11,11 @@ Thonny で動かすものは「Thonny で」と書いてある。困ったら一
 cd ~/iot && git pull
 ```
 
-`error: The following untracked working tree files would be overwritten` と出たら、仮のデータを消してからもう一度 `git pull`:
+学習データ（`scam_voicemail/data/` の `train.jsonl` など）は Git に入っているので、消さないこと。
+もし消してしまったら、次で元に戻せる:
 
 ```bash
-cd ~/iot/scam_voicemail/data && rm -f train.jsonl val.jsonl dataset.jsonl processed/*.jsonl && cd ~/iot && git pull
+cd ~/iot && git checkout -- scam_voicemail/data
 ```
 
 ライブラリを足して、学習モデルを作り直す（数秒）:
@@ -43,7 +44,7 @@ cd ~/iot/scam_voicemail/scripts && ~/iot-venv/bin/python 05_train_classifier.py
 | 警察: クレジットカード未納（624469.mp3） | `scam_police2.mp3` |
 | アイシティ | `normal_shop.m4a` |
 
-6件を USB メモリなどからラズパイの**ダウンロード**フォルダ（`~/Downloads`）に元の名前のままコピーしたら、
+6件を USB メモリなどからラズパイの**ダウンロード**フォルダ（`~/Downloads`。日本語設定だと `~/ダウンロード` のこともある）に元の名前のままコピーしたら、
 次のコマンドで名前を付け直しながら移せる（1行ずつ実行）:
 
 ```bash
@@ -72,6 +73,12 @@ mv ~/Downloads/619804.mp3 ~/iot/data/eval_audio/scam_police_stop.mp3
 
 ```bash
 mv ~/Downloads/624469.mp3 ~/iot/data/eval_audio/scam_police2.mp3
+```
+
+`そのようなファイルやディレクトリはありません` と出たら、ファイルの場所を探す:
+
+```bash
+find ~ -iname "*voicemail*" -o -iname "619804*" -o -iname "624469*" 2>/dev/null
 ```
 
 確認（10件並べば OK）:
