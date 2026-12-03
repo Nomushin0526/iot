@@ -99,8 +99,10 @@
   確認方法: `gpioinfo | grep -E '"GPIO(7|8)"'` で `consumer="spi0 ..."` が出ないこと。
 - 7セグ: 595 A の Q1〜Q7 → c・d・e・g・f・a・b を `diag_display.py` で1本ずつ確認済み（配線図どおり）。
 - **解決済み**: バーグラフの2段目が光らない問題は、49・50列まわりの接触不良。紫線の入れ替えテストのあと挿し直して全段点灯を確認。
-- **未解決**: 通知ボタン（GPIO26）の反応が不安定。ソフト側は 10ms ごとに状態を読み 50ms 続いたら確定する方式にした。
-  `button_test.py`（Thonny で実行）でボタンの接触不良か回路かを切り分け中。
+- **解決済み**: 通知ボタン（GPIO26）の反応が不安定だった（1回の押下が何十回にも数えられる・反応しない）。
+  ソフト側を 10ms ごとに状態を読み 50ms 続いたら確定する方式に変え、配線を挿し直した後に正常動作を確認（どちらが効いたかは不明）。
+  切り分け用に `button_test.py`（Thonny で実行）がある。
+- 最終確認: 7セグ・バーグラフ・RGB LED・キーパッド・ボタン・Slack 通知すべて動作。評価結果は `docs/EVAL_RESULTS.md`（Pi 5 でも実行済み）。
 - Slack 通知: Bot トークン（`SLACK_BOT_TOKEN` + `SLACK_CHANNEL`）で送信成功を確認（`python -m checker.notify`）。
 - 内容判定モデル: `scam_voicemail/data/` の2,000件（gemma3:4b 生成 1,435 + HF 500 + シード 65）で学習。val 正解率 99.0%（合成データ上の値）。
   Pi では `05_train_classifier.py` で `models/scam_clf.joblib` を作る（scikit-learn の版に依存するので Git には入れない）。
