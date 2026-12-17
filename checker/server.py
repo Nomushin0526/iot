@@ -218,6 +218,8 @@ def check(
         message += "\n家族に通知しました"
     if result.get("blocked_added"):
         message += "\nこの番号を自動ブロックしました"
+    elif result.get("block_skipped"):
+        message += "\n自動ブロック: " + result["block_skipped"]
     adv = result.get("advice") or {}
     if adv.get("types") and result["level"] != "green":
         message += "\n似ている手口: " + " / ".join(adv["types"])

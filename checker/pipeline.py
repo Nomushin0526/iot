@@ -62,6 +62,12 @@ def run_check(audio_path: str | None = None, number: str = "", source: str = "ap
             result["blocked_added"] = blocklist.add(nr.number, risk)
             if result["blocked_added"]:
                 print(f"[block] 自動ブロックに追加 (危険度 {risk})")
+        elif config.AUTO_BLOCK and content_score is not None and risk >= config.AUTO_BLOCK_THRESHOLD:
+            # ブロックしなかった理由も残す (「動いていない」のか「対象外」なのかが分かるように)
+            result["block_skipped"] = ("番号が分からないためブロックできませんでした" if not nr.number
+                                       else "危険番号リストに登録済みの番号です" if nr.kind == "blacklist" else "")
+            if result["block_skipped"]:
+                print(f"[block] {result['block_skipped']} (危険度 {risk})")
 
         if auto_notify and risk >= config.NOTIFY_THRESHOLD:
             ok, info = notify.send_slack(notify.build_message(result))

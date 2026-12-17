@@ -585,3 +585,13 @@ def test_slack_includes_advice():
     g = dict(r, level="green", risk=1)
     g["advice"] = advice.build({"transcript": "明日の予約の確認です"})
     assert "似ている手口" not in notify.build_message(g)
+
+
+def test_auto_block_skipped_reason_without_number():
+    from checker.pipeline import run_check
+    from checker import notify
+    r = run_check(number="", text="警察です。あなたの口座が犯罪に使われています。キャッシュカードと暗証番号を確認します。ATMへ",
+                  source="test", content_backend="keyword", auto_notify=False, save=False)
+    assert r["risk"] >= 7 and not r["blocked_added"]
+    assert r["block_skipped"] == "番号が分からないためブロックできませんでした"
+    assert "自動ブロック: 番号が分からない" in notify.build_message(r)
