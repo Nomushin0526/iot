@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from . import blocklist, config, logbook, notify
 from .pipeline import run_check
 from .gloss import gloss, is_foreign
+from .number_check import mask
 from .risk import LEVEL_JA, explain
 
 
@@ -324,7 +325,7 @@ button{{padding:6px 12px;border-radius:6px;border:1px solid #a1a1aa;background:#
 </style></head><body><h1>留守電 詐欺チェッカー</h1>
 <form class="form" method="post" action="/check" enctype="multipart/form-data" onsubmit="this.querySelector('button').textContent='判定中…'">
 <input type="hidden" name="form" value="1">{token_field}
-<label>電話番号 (空欄なら非通知扱い。架空の番号で試す)</label><input type="text" name="number" placeholder="+86 10 0000 0000">
+<label>電話番号 (空欄なら非通知扱いで、自動ブロックもされない。試すときは架空の番号 例: +86 10 0000 0000)</label><input type="text" name="number">
 <label>留守電の音声ファイル (m4a / mp3 / wav)</label><br><input type="file" name="file" accept="audio/*"><br>
 <label>または文字起こし済みの文 (音声を選ばなかったときに使う)</label><textarea name="text" rows="2"></textarea>
 <button>判定する</button></form>
@@ -351,6 +352,22 @@ def index():
         if r.get("number") and blocklist.is_blocked(r["number"]):
             notified += (f' <form method="post" action="/unblock/{r["id"]}" style="display:inline">'
                          f'<button>ブロック解除</button></form> <span class=meta>自動ブロック中</span>')
+        else:
+            # ブロックされていない理由を必ず出す (「動いていない」のか「対象外」なのかが分かるように)
+            if not config.AUTO_BLOCK:
+                why = "自動ブロックは無効 (.env の AUTO_BLOCK=0)"
+            elif r.get("block_skipped"):
+                why = r["block_skipped"]
+            elif r.get("blocked_added"):
+                why = "ブロック解除済み"
+            elif r.get("content_score") is None:
+                why = "番号だけの判定なのでブロックしない"
+            elif r["risk"] < config.AUTO_BLOCK_THRESHOLD:
+                why = f"危険度が {config.AUTO_BLOCK_THRESHOLD} 未満なのでブロックしない"
+            else:
+                why = "ブロックしていない"
+            notified += f' <span class=meta>自動ブロック: {html.escape(why)}</span>'
+        shown_number = mask(r["number"], show_last=2) if r.get("number") else "なし (非通知・未入力)"
         calc = explain(r.get("number_score", 0), r.get("content_score"), r.get("number_kind") == "blacklist", r["risk"]) \
             if "number_score" in r else ""
         if r.get("evidence"):
@@ -374,7 +391,7 @@ def index():
         transcript = highlight(r.get("transcript", ""), r.get("phrases", []), r.get("evidence", [])) or "<span class=meta>(音声なし)</span>"
         cards.append(
             f'<div class="card {r["level"]}"><div class="risk">危険度 {r["risk"]}/9 {LEVEL_JA[r["level"]]}</div>'
-            f'<div class="meta">{html.escape(r["time"])} ・ {html.escape(r["source"])} ・ '
+            f'<div class="meta">{html.escape(r["time"])} ・ 番号 {html.escape(shown_number)} ・ {html.escape(r["source"])} ・ '
             f'{html.escape(r.get("content_backend", "番号のみ"))} ・ 処理 {r.get("total_sec", "-")}秒</div>'
             f'<div class="text">{transcript}</div><div class="meta">{html.escape(reasons)}</div>'
             f'{meaning}<div class="calc">{html.escape(calc)}</div>{adv_html}'
