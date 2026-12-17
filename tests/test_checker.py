@@ -595,3 +595,17 @@ def test_auto_block_skipped_reason_without_number():
     assert r["risk"] >= 7 and not r["blocked_added"]
     assert r["block_skipped"] == "番号が分からないためブロックできませんでした"
     assert "自動ブロック: 番号が分からない" in notify.build_message(r)
+
+
+def test_browser_form_check_and_block():
+    """結果画面の入力欄から送る (ターミナル不要)。送ったら結果画面に戻り、危険なら番号がブロックされる。"""
+    from fastapi.testclient import TestClient
+    from checker import server, blocklist
+    with TestClient(server.app) as client:
+        page = client.get("/").text
+        assert 'action="/check"' in page and 'name="form" value="1"' in page
+        res = client.post("/check", data={"form": "1", "number": "+86 10 0000 0000",
+                                          "text": "警察です。あなたの口座が犯罪に使われています。キャッシュカードと暗証番号が必要です。ATMへ"})
+        assert res.status_code == 200 and 'url=/' in res.text
+        assert blocklist.is_blocked("+861000000000")
+        assert "ブロック解除" in client.get("/").text

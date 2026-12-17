@@ -181,6 +181,7 @@ def check(
     number: str = Form(""),
     text: str = Form(""),
     token: str = Form(""),
+    form: str = Form(""),
     x_token: str | None = Header(None),
 ):
     """iPhoneショートカット「URLの内容を取得」(方法: POST, 本文: フォーム) から呼ぶ。
@@ -204,12 +205,17 @@ def check(
         if HW:
             HW.panel.error()
         print(f"[check] error: {type(e).__name__}: {e}")
+        if form:
+            return HTMLResponse(f'<meta charset="utf-8"><p>判定に失敗しました: {html.escape(str(e))}</p><a href="/">戻る</a>',
+                                status_code=500)
         return JSONResponse({"error": str(e), "message": "判定に失敗しました"}, status_code=500)
     finally:
         if audio_path and not config.KEEP_AUDIO:
             audio_path.unlink(missing_ok=True)
     if HW:
         HW.show_result(result)
+    if form:  # ブラウザの入力欄から送ったときは結果画面に戻る
+        return HTMLResponse('<meta http-equiv="refresh" content="0;url=/">判定しました')
 
     message = f"危険度 {result['risk']}/9（{LEVEL_JA[result['level']]}）"
     if result.get("content_reasons"):
@@ -297,7 +303,7 @@ def highlight(text: str, phrases: list[str], evidence: list[str] | None = None) 
 
 
 PAGE = """<!doctype html><html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>留守電チェッカー</title><style>
 body{{font-family:sans-serif;margin:0;padding:16px;background:#f4f4f5;color:#18181b}}
 h1{{font-size:20px;margin:0 0 12px}}
@@ -312,7 +318,26 @@ u.ev{{text-decoration:none;background:#fef3c7;border-bottom:2px solid #d97706}}
 .advice ul{{margin:4px 0 0;padding-left:20px}}
 .warn{{background:#fee2e2;color:#991b1b;border-radius:8px;padding:8px 12px;margin-top:8px;font-weight:bold;font-size:14px}}
 button{{padding:6px 12px;border-radius:6px;border:1px solid #a1a1aa;background:#fff;cursor:pointer}}
-</style></head><body><h1>留守電 詐欺チェッカー</h1>{cards}</body></html>"""
+.form{{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px}}
+.form input[type=text],.form textarea{{width:100%;box-sizing:border-box;padding:6px;font-size:15px;margin:4px 0 8px}}
+.form label{{font-size:13px;color:#52525b}}
+</style></head><body><h1>留守電 詐欺チェッカー</h1>
+<form class="form" method="post" action="/check" enctype="multipart/form-data" onsubmit="this.querySelector('button').textContent='判定中…'">
+<input type="hidden" name="form" value="1">{token_field}
+<label>電話番号 (空欄なら非通知扱い。架空の番号で試す)</label><input type="text" name="number" placeholder="+86 10 0000 0000">
+<label>留守電の音声ファイル (m4a / mp3 / wav)</label><br><input type="file" name="file" accept="audio/*"><br>
+<label>または文字起こし済みの文 (音声を選ばなかったときに使う)</label><textarea name="text" rows="2"></textarea>
+<button>判定する</button></form>
+{cards}
+<script>
+// 5秒ごとに結果を更新。ただし入力中・ファイル選択中は更新しない (入れた内容が消えるため)
+setInterval(() => {{
+  const f = document.querySelector('.form');
+  const busy = f.contains(document.activeElement) || [...f.querySelectorAll('input[type=text],textarea')].some(e => e.value)
+               || f.querySelector('input[type=file]').files.length;
+  if (!busy) location.reload();
+}}, 5000);
+</script></body></html>"""
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -354,4 +379,5 @@ def index():
             f'<div class="text">{transcript}</div><div class="meta">{html.escape(reasons)}</div>'
             f'{meaning}<div class="calc">{html.escape(calc)}</div>{adv_html}'
             f'<div style="margin-top:8px">{notified}</div></div>')
-    return PAGE.format(cards="".join(cards) or "<p>まだ結果がありません</p>")
+    token_field = '<label>トークン</label><input type="text" name="token">' if config.CHECK_TOKEN else ""
+    return PAGE.format(cards="".join(cards) or "<p>まだ結果がありません</p>", token_field=token_field)
