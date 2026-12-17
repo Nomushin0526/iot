@@ -41,7 +41,7 @@ def run_check(audio_path: str | None = None, number: str = "", source: str = "ap
         lists = {**blocklist.load(), **load_blacklist(config.BLACKLIST_CSV)}  # 手動リストのメモを優先
         nr = check_number(number, lists)
         result.update(number=nr.number, number_score=nr.score, number_reasons=nr.reasons, number_kind=nr.kind,
-                      number_country=nr.country, number_country_code=nr.country_code)
+                      number_carrier=nr.carrier, number_country=nr.country, number_country_code=nr.country_code)
 
         if text is not None:
             cr = check_content(text, content_backend)

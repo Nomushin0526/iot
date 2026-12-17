@@ -13,6 +13,7 @@ class NumberResult:
     score: float
     reasons: list[str] = field(default_factory=list)
     kind: str = "unknown"  # international / ip_phone / mobile / toll_free / landline / hidden / invalid
+    carrier: str = ""      # 総務省の番号指定状況での割り当て先 (例: ソフトバンク株式会社)
     country: str = ""      # 国際電話のときの国・地域名 (例: アメリカ・カナダ)
     country_code: str = "" # 国番号 (例: 1, 86, 1-876)
 
@@ -54,6 +55,31 @@ def load_blacklist(path: Path) -> dict[str, str]:
     return out
 
 
+ALLOC_CSV = Path(__file__).resolve().parent.parent / "data" / "number_alloc.csv"
+_alloc: dict[str, str] | None = None
+
+
+def load_alloc() -> dict[str, str]:
+    """総務省「電気通信番号指定状況」から作った 先頭 → 割り当て先 の表 (tools/build_number_alloc.py)。"""
+    global _alloc
+    if _alloc is None:
+        _alloc = {}
+        if ALLOC_CSV.exists():
+            with ALLOC_CSV.open(encoding="utf-8") as f:
+                rows = (line for line in f if line.strip() and not line.startswith("#"))
+                _alloc = {r["prefix"]: r["carrier"] for r in csv.DictReader(rows)}
+    return _alloc
+
+
+def carrier_of(number: str) -> str | None:
+    """国内番号の割り当て先。表に無ければ None (=どの会社にも割り当てられていない番号)。"""
+    table = load_alloc()
+    for length in range(min(8, len(number)), 2, -1):
+        if number[:length] in table:
+            return table[number[:length]]
+    return None
+
+
 def check_number(raw: str, blacklist: dict[str, str]) -> NumberResult:
     n = normalize(raw)
     rules: list[tuple[float, str, str]] = []  # (score, kind, reason)
@@ -72,7 +98,11 @@ def check_number(raw: str, blacklist: dict[str, str]) -> NumberResult:
         rules.append((0.5, "ip_phone", "050 (IP電話。詐欺で使われやすい)"))
     elif n.startswith(("0120", "0800")):
         rules.append((0.2, "toll_free", "フリーダイヤル"))
-    elif n.startswith(("070", "080", "090")):
+    elif n.startswith("0570"):
+        rules.append((0.2, "navi_dial", "ナビダイヤル (0570)"))
+    elif n.startswith("0990"):
+        rules.append((0.5, "premium", "有料情報サービス (0990。かけ直すと高額になる)"))
+    elif n.startswith(("060", "070", "080", "090")):
         rules.append((0.1, "mobile", "携帯電話"))
     elif n.startswith("0"):
         rules.append((0.1, "landline", "固定電話"))
@@ -80,9 +110,20 @@ def check_number(raw: str, blacklist: dict[str, str]) -> NumberResult:
     if not n.startswith("+") and not n.startswith("010") and not (10 <= len(n) <= 11):
         rules.append((0.3, "invalid", f"国内番号として桁数が不自然 ({len(n)}桁)"))
 
+    # 総務省の番号指定状況と照合: どの会社にも割り当てられていない番号は、存在しない (偽装の可能性がある) 番号
+    carrier = ""
+    domestic = n.startswith("0") and not n.startswith(("00", "010")) and 10 <= len(n) <= 11
+    if domestic and load_alloc():
+        found = carrier_of(n)
+        if found is None:
+            rules.append((0.6, "unassigned", "総務省がどの電話会社にも割り当てていない番号 (存在しない番号・偽装の可能性)"))
+        else:
+            carrier = found
+            rules.append((0.0, "assigned", f"割り当て先: {found}"))
+
     if not rules:
         return NumberResult(n, 0.3, ["判別できない番号"], "unknown")
     score = max(r[0] for r in rules)
     kind = max(rules, key=lambda r: r[0])[1]
-    return NumberResult(n, score, [r[2] for r in rules], kind,
+    return NumberResult(n, score, [r[2] for r in rules], kind, carrier=carrier,
                         country=country[1] if country else "", country_code=country[0] if country else "")

@@ -155,7 +155,7 @@ def test_number_rules(tmp_path):
     assert check_number("0311112222", blacklist).kind == "blacklist"
     assert check_number("+86 10 1234 5678", {}).kind == "international"
     assert check_number("010-86-1234", {}).kind == "international"
-    assert check_number("+81 3 1234 5678", {}).kind == "landline"   # +81 は国内
+    assert check_number("+81 3 3300 1234", {}).kind == "landline"   # +81 は国内
     assert check_number("050-1234-5678", {}).score == 0.5
     assert check_number("", {}).kind == "hidden"
 
@@ -502,3 +502,21 @@ def test_keypad_unblock_last_number():
         assert not blocklist.is_blocked("05012345678")
         assert client.get("/api/blocklist").json() == []
         time.sleep(0.3)  # 解除後の表示更新 (別スレッド) を待ってからピンを閉じる
+
+
+# ---------------------------------------------------------------- 総務省の番号指定状況
+def test_carrier_from_mic_allocation():
+    from checker.number_check import carrier_of
+    r = check_number("03-3300-1234", {})
+    assert r.kind == "landline" and r.carrier == "東日本電信電話株式会社"
+    assert "割り当て先: 東日本電信電話株式会社" in r.reasons
+    assert carrier_of("06-6201-0000".replace("-", "")) == "西日本電信電話株式会社"
+    assert check_number("0120-444-444", {}).carrier  # フリーダイヤルも引ける
+
+
+def test_unassigned_number_is_suspicious():
+    r = check_number("06-6234-0000", {})      # 総務省の表で「未使用」の番号帯
+    assert r.kind == "unassigned" and r.score == 0.6 and r.carrier == ""
+    assert any("割り当てていない" in x for x in r.reasons)
+    assert check_number("+12025550100", {}).kind == "international"  # 国際電話は照合しない
+    assert check_number("0312", {}).kind == "invalid"                # 桁数がおかしい番号は桁数の指摘だけ
