@@ -71,9 +71,18 @@ def build_message(result: dict, manual: bool = False) -> str:
         lines.append("")
         lines.append(":no_entry: この番号を自動ブロックリストに入れました。次に同じ番号から来たら最初から危険と表示します。"
                      "間違いなら Pi のキーパッドで C → # （直前の番号）か、結果画面の「ブロック解除」で外せます。")
-    if result["level"] == "red":
+    adv = result.get("advice") or {}
+    if adv.get("callback_warnings"):
         lines.append("")
-        lines.append("折り返す前に、本人に電話して確認してください。")
+        lines.extend(f":telephone_receiver: {w}" for w in adv["callback_warnings"])
+    if result["level"] != "green" and (adv.get("types") or result["level"] == "red"):
+        lines.append("")
+        if adv.get("types"):
+            lines.append("*似ている手口:* " + " / ".join(adv["types"]))
+            lines.extend(f"・{n}" for n in adv.get("never", []))
+            lines.append("*こうしてください*")
+            lines.extend(f"・{a}" for a in adv.get("actions", [])[:5])
+        lines.append("・" + (adv.get("common") or "折り返す前に、本人に電話して確認してください。"))
     return "\n".join(lines)
 
 

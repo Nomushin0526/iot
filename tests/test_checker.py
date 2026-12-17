@@ -548,3 +548,40 @@ def test_gloss_chinese_evidence():
     assert "「请按」(押してください)" in msg and "「按一」(1を押す)" in msg and "「人员」(職員・担当者)" in msg
     r_ja = dict(r, language="ja", evidence=["重要"], phrases=["キャッシュカード"])
     assert "(重要な)" not in notify.build_message(r_ja)
+
+
+def test_advice_types_and_callback():
+    from checker import advice
+    t = [x.key for x in advice.detect_types("母さん、俺だけど。携帯落として番号変わったんだ。会社のお金のことで困ってて、誰にも言わないで")]
+    assert t == ["family"]
+    t = [x.key for x in advice.detect_types("警察署の者です。あなたの口座が犯罪に使われています。キャッシュカードを預かりに伺います")]
+    assert t == ["police"]
+    assert [x.key for x in advice.detect_types("您好，这里是中国大使馆，请按一")] == ["intl"]
+    assert advice.detect_types("明日の予約の確認です。よろしくお願いします") == []
+
+    cbs = advice.callback_numbers("市役所です。還付金があります。050-1234-5678 までお電話ください", "0312345678")
+    assert cbs and cbs[0]["kind"] == "ip_phone" and not cbs[0]["same_as_caller"]
+    assert advice.callback_numbers("お電話ください 03-1234-5678", "03-1234-5678")[0]["same_as_caller"]
+    assert advice.callback_numbers("会員番号は 1234567890 です", "") == []  # 折り返しの言葉がなければ拾わない
+
+    assert not advice.build({"transcript": "病院です。予約の件で 03-3300-1234 までお電話ください", "level": "green"})["callback_warnings"]
+    adv = advice.build({"transcript": "市役所です。還付金があります。050-1234-5678 までお電話ください", "level": "red",
+                        "number": "0312345678", "number_kind": "landline"})
+    assert adv["types"] == ["還付金詐欺"]
+    assert adv["callback_warnings"] and "78" in adv["callback_warnings"][0] and "1234" not in adv["callback_warnings"][0]
+    # 番号だけの国際電話でも国際電話の助言が出る
+    assert advice.build({"number_kind": "international"})["types"] == ["国際電話・自動音声 (大使館・入管・宅配をかたる)"]
+
+
+def test_slack_includes_advice():
+    from checker import advice, notify
+    r = {"risk": 8, "level": "red", "number": "0312345678", "number_score": 0.1, "number_reasons": ["固定電話"],
+         "number_kind": "landline", "content_score": 0.9, "content_backend": "keyword",
+         "content_reasons": ["還付金・払い戻し"], "phrases": ["還付金"],
+         "transcript": "市役所です。還付金があります。ATMで手続きを。050-1234-5678 までお電話ください"}
+    r["advice"] = advice.build(r)
+    msg = notify.build_message(r)
+    assert "似ている手口:* 還付金詐欺" in msg and "ATM に行かない" in msg and "別の番号" in msg
+    g = dict(r, level="green", risk=1)
+    g["advice"] = advice.build({"transcript": "明日の予約の確認です"})
+    assert "似ている手口" not in notify.build_message(g)

@@ -218,9 +218,14 @@ def check(
         message += "\n家族に通知しました"
     if result.get("blocked_added"):
         message += "\nこの番号を自動ブロックしました"
+    adv = result.get("advice") or {}
+    if adv.get("types") and result["level"] != "green":
+        message += "\n似ている手口: " + " / ".join(adv["types"])
+    for w in adv.get("callback_warnings", []):
+        message += "\n" + w
     return {"message": message, **{k: result.get(k) for k in (
         "id", "risk", "level", "notified", "blocked_added", "number_reasons", "content_score", "content_reasons",
-        "phrases", "transcribe_sec", "total_sec")}}
+        "phrases", "transcribe_sec", "total_sec", "advice")}}
 
 
 @app.get("/api/results")
@@ -301,6 +306,9 @@ h1{{font-size:20px;margin:0 0 12px}}
 mark{{background:#fecaca;color:#b91c1c;font-weight:bold;padding:0 2px;border-radius:3px}}
 u.ev{{text-decoration:none;background:#fef3c7;border-bottom:2px solid #d97706}}
 .calc{{font-size:13px;color:#3f3f46;margin-top:6px}}
+.advice{{background:#eff6ff;border-radius:8px;padding:8px 12px;margin-top:8px;font-size:14px}}
+.advice ul{{margin:4px 0 0;padding-left:20px}}
+.warn{{background:#fee2e2;color:#991b1b;border-radius:8px;padding:8px 12px;margin-top:8px;font-weight:bold;font-size:14px}}
 button{{padding:6px 12px;border-radius:6px;border:1px solid #a1a1aa;background:#fff;cursor:pointer}}
 </style></head><body><h1>留守電 詐欺チェッカー</h1>{cards}</body></html>"""
 
@@ -327,12 +335,21 @@ def index():
             glossed = [f"{t} = {gloss(t)}" for t in terms if gloss(t)]
             if glossed:
                 meaning = f'<div class="calc">意味: {html.escape(" / ".join(glossed))}</div>'
+        adv = r.get("advice") or {}
+        adv_html = ""
+        if adv.get("callback_warnings"):
+            adv_html += "".join(f'<div class="warn">{html.escape(w)}</div>' for w in adv["callback_warnings"])
+        if r["level"] != "green" and adv.get("types"):
+            items = "".join(f"<li>{html.escape(x)}</li>" for x in adv.get("never", []) + adv.get("actions", [])[:5]
+                            + [adv.get("common", "")])
+            adv_html += (f'<div class="advice"><b>似ている手口: {html.escape(" / ".join(adv["types"]))}</b>'
+                         f'<ul>{items}</ul></div>')
         transcript = highlight(r.get("transcript", ""), r.get("phrases", []), r.get("evidence", [])) or "<span class=meta>(音声なし)</span>"
         cards.append(
             f'<div class="card {r["level"]}"><div class="risk">危険度 {r["risk"]}/9 {LEVEL_JA[r["level"]]}</div>'
             f'<div class="meta">{html.escape(r["time"])} ・ {html.escape(r["source"])} ・ '
             f'{html.escape(r.get("content_backend", "番号のみ"))} ・ 処理 {r.get("total_sec", "-")}秒</div>'
             f'<div class="text">{transcript}</div><div class="meta">{html.escape(reasons)}</div>'
-            f'{meaning}<div class="calc">{html.escape(calc)}</div>'
+            f'{meaning}<div class="calc">{html.escape(calc)}</div>{adv_html}'
             f'<div style="margin-top:8px">{notified}</div></div>')
     return PAGE.format(cards="".join(cards) or "<p>まだ結果がありません</p>")

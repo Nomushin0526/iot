@@ -53,6 +53,8 @@ def run_check(audio_path: str | None = None, number: str = "", source: str = "ap
 
         risk = combine(nr.score, content_score, blacklisted=nr.kind == "blacklist")
         result.update(risk=risk, level=level(risk), notified=False, blocked_added=False)
+        from . import advice
+        result["advice"] = advice.build(result)
 
         # 自動ブロック: 話の内容まで見て危険と出た番号だけ (番号だけの判定では入れない。国際電話を全部入れてしまうため)
         if (config.AUTO_BLOCK and content_score is not None and risk >= config.AUTO_BLOCK_THRESHOLD
