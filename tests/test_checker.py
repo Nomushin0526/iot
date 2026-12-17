@@ -19,6 +19,7 @@ def tmp_data(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOG_CSV", tmp_path / "log.csv")
     monkeypatch.setattr(config, "RESULTS_JSONL", tmp_path / "results.jsonl")
     monkeypatch.setattr(config, "UPLOAD_DIR", tmp_path / "uploads")
+    monkeypatch.setattr(config, "AUTO_BLOCK_CSV", tmp_path / "auto_blocklist.csv")
     yield
     if Device.pin_factory is not None:
         Device.pin_factory.reset()
@@ -331,7 +332,8 @@ def test_server_text_only():
         body = client.post("/check", data={"number": "03-1234-5678",
                                            "text": "市役所です。医療費の還付金があります。本日中にATMで手続きしてください。"}).json()
         assert body["content_score"] >= 0.5 and body["risk"] >= 5 and "ATM" in body["phrases"]
-        safe = client.post("/check", data={"number": "03-1234-5678",
+        assert body["blocked_added"] == (body["risk"] >= 7)  # 危険なら番号を自動ブロック
+        safe = client.post("/check", data={"number": "03-9876-5432",
                                            "text": "さくら歯科です。明日午後3時のご予約の確認です。"}).json()
         assert safe["risk"] <= 3
 
@@ -433,3 +435,70 @@ def test_risk_explain_number_only_and_blacklist():
     from checker.risk import explain
     assert explain(0.8, None, False, 7) == "番号のみで判定: 0.80 × 9 = 7.2 → 危険度 7"
     assert "最低 8" in explain(1.0, None, True, 9)
+
+
+# ---------------------------------------------------------------- 自動ブロック
+SCAM_TEXT = "こちらは出入国管理局です。在留資格に問題があります。還付金の手続きのため1番を押してください"
+
+
+def test_auto_block_after_dangerous_voicemail():
+    from checker import blocklist, notify
+    from checker.pipeline import run_check
+    r = run_check(number="+18765550101", text=SCAM_TEXT, auto_notify=False, save=False, content_backend="keyword")
+    assert r["risk"] >= 7 and r["blocked_added"] is True
+    assert blocklist.is_blocked("+1 876 555 0101")
+    assert "自動ブロックリストに入れました" in notify.build_message(r)
+    # 次に同じ番号から来たら、内容が普通でも最初から危険 (最低 8)
+    r2 = run_check(number="+18765550101", text="こんにちは、また電話します", auto_notify=False, save=False,
+                   content_backend="keyword")
+    assert r2["number_kind"] == "blacklist" and r2["risk"] >= 8 and r2["blocked_added"] is False
+    assert any("自動ブロック" in x for x in r2["number_reasons"])
+    # 誤検知として外すと元に戻る
+    assert blocklist.remove("+18765550101") is True
+    assert blocklist.remove("+18765550101") is False
+    assert not blocklist.is_blocked("+18765550101")
+
+
+def test_auto_block_skips_number_only_and_manual_list():
+    from checker import blocklist
+    from checker.pipeline import run_check
+    r = run_check(number="+8610123456", auto_notify=False, save=False)  # 番号だけで 7 → 入れない
+    assert r["risk"] == 7 and r["blocked_added"] is False
+    assert blocklist.load() == {}
+    assert blocklist.remove("05000000000") is False  # 手動リスト (blacklist.csv) の番号は外せない
+
+
+def test_auto_block_can_be_disabled(monkeypatch):
+    from checker.pipeline import run_check
+    monkeypatch.setattr(config, "AUTO_BLOCK", False)
+    r = run_check(number="+18765550101", text=SCAM_TEXT, auto_notify=False, save=False, content_backend="keyword")
+    assert r["risk"] >= 7 and r["blocked_added"] is False
+
+
+def test_keypad_unblock_last_number():
+    from fastapi.testclient import TestClient
+    from checker import blocklist, server
+    import time
+    blocklist.add("+18765550101", 9)
+    with TestClient(server.app) as client:
+        h = server.HW
+        h.last_result = {"number": "+18765550101", "risk": 9}
+        h.on_key("C")
+        assert h.unblock_mode
+        h.on_key("#")  # 番号を打たずに # → 直前の結果の番号を解除
+        for _ in range(50):
+            if not blocklist.is_blocked("+18765550101"):
+                break
+            time.sleep(0.05)
+        assert not blocklist.is_blocked("+18765550101") and not h.unblock_mode
+        # 番号を打って解除
+        blocklist.add("05012345678", 8)
+        for k in "C05012345678#":
+            h.on_key(k)
+        for _ in range(50):
+            if not blocklist.is_blocked("05012345678"):
+                break
+            time.sleep(0.05)
+        assert not blocklist.is_blocked("05012345678")
+        assert client.get("/api/blocklist").json() == []
+        time.sleep(0.3)  # 解除後の表示更新 (別スレッド) を待ってからピンを閉じる

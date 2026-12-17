@@ -37,7 +37,9 @@ def run_check(audio_path: str | None = None, number: str = "", source: str = "ap
             print(f"[whisper] {tr.audio_sec}s audio -> {tr.elapsed_sec}s ({tr.model}, {tr.language})")
         result["transcript"] = text or ""
 
-        nr = check_number(number, load_blacklist(config.BLACKLIST_CSV))
+        from . import blocklist
+        lists = {**blocklist.load(), **load_blacklist(config.BLACKLIST_CSV)}  # 手動リストのメモを優先
+        nr = check_number(number, lists)
         result.update(number=nr.number, number_score=nr.score, number_reasons=nr.reasons, number_kind=nr.kind,
                       number_country=nr.country, number_country_code=nr.country_code)
 
@@ -50,7 +52,14 @@ def run_check(audio_path: str | None = None, number: str = "", source: str = "ap
             content_score = None  # 番号のみ (キーパッド入力)
 
         risk = combine(nr.score, content_score, blacklisted=nr.kind == "blacklist")
-        result.update(risk=risk, level=level(risk), notified=False)
+        result.update(risk=risk, level=level(risk), notified=False, blocked_added=False)
+
+        # 自動ブロック: 話の内容まで見て危険と出た番号だけ (番号だけの判定では入れない。国際電話を全部入れてしまうため)
+        if (config.AUTO_BLOCK and content_score is not None and risk >= config.AUTO_BLOCK_THRESHOLD
+                and nr.kind != "blacklist" and nr.number):
+            result["blocked_added"] = blocklist.add(nr.number, risk)
+            if result["blocked_added"]:
+                print(f"[block] 自動ブロックに追加 (危険度 {risk})")
 
         if auto_notify and risk >= config.NOTIFY_THRESHOLD:
             ok, info = notify.send_slack(notify.build_message(result))

@@ -4,6 +4,8 @@
   GET  /             判定結果の画面 (根拠の語句を赤くハイライト)
   GET  /api/results  直近の結果 (JSON)
   POST /notify/{id}  画面から手動でSlack通知
+  POST /unblock/{id} 画面から自動ブロックを解除 (誤検知の取り消し)
+  GET  /api/blocklist 自動ブロック中の番号 (伏せ字)
 
 起動: リポジトリ直下で `python run_server.py` (Thonnyなら run_server.py を開いて実行)
 """
@@ -18,7 +20,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from . import config, logbook, notify
+from . import blocklist, config, logbook, notify
 from .pipeline import run_check
 from .risk import LEVEL_JA
 
@@ -36,6 +38,7 @@ class Hardware:
         self.button = hw.NotifyButton(on_press=self.manual_notify, on_hold=self.reset)
         self.keypad = hw.Keypad(on_key=self.on_key)
         self.buffer = ""
+        self.unblock_mode = False  # C を押すと「ブロック解除」の入力になる
         self.last_result: dict | None = None
         self.keypad.start()
         self.panel.show_char("-")  # 起動完了の合図
@@ -69,8 +72,18 @@ class Hardware:
             threading.Timer(0.5, lambda: self.panel.show_risk(r["risk"])).start()
 
     # --- キーパッド: 数字を打って # で判定、* でクリア、D で1文字消す、A は「+」
+    #     C → 番号 → # でその番号のブロック解除 (番号を打たずに C → # なら直前の結果の番号)
     def on_key(self, key: str):
-        if key.isdigit() or key == "A":
+        if key == "C":
+            self.unblock_mode, self.buffer = True, ""
+            self.panel.show_char("C")
+            self.panel.set_color("blue")
+        elif key == "#" and self.unblock_mode:
+            number, self.buffer, self.unblock_mode = self.buffer, "", False
+            if not number and self.last_result:
+                number = self.last_result.get("number", "")
+            threading.Thread(target=self._unblock, args=(number,), daemon=True).start()
+        elif key.isdigit() or key == "A":
             self.buffer += "+" if key == "A" else key
             self.panel.show_char(key if key.isdigit() else "P")
             self.panel.set_color("blue")
@@ -78,7 +91,7 @@ class Hardware:
             self.buffer = self.buffer[:-1]
             self.panel.show_char(self.buffer[-1] if self.buffer and self.buffer[-1].isdigit() else "-")
         elif key == "*":
-            self.buffer = ""
+            self.buffer, self.unblock_mode = "", False
             if self.last_result:
                 self.panel.show_risk(self.last_result["risk"])
             else:
@@ -93,6 +106,15 @@ class Hardware:
         elif key == "B" and self.last_result:  # 最後の結果をもう一度表示
             self.panel.show_risk(self.last_result["risk"])
         print(f"[keypad] {key}  buffer={'*' * len(self.buffer)}")
+
+    def _unblock(self, number: str):
+        ok = unblock_number(number)
+        print(f"[keypad] unblock -> {'解除しました' if ok else '自動ブロックに無い番号です'}")
+        if ok:
+            self.panel.show_char("-")
+            self.panel.set_color("green")
+        else:
+            self.panel.error()
 
     def _check_number(self, number: str):
         self.panel.busy()
@@ -193,8 +215,10 @@ def check(
         message += "\n" + " / ".join(result["content_reasons"][:3])
     if result["notified"]:
         message += "\n家族に通知しました"
+    if result.get("blocked_added"):
+        message += "\nこの番号を自動ブロックしました"
     return {"message": message, **{k: result.get(k) for k in (
-        "id", "risk", "level", "notified", "number_reasons", "content_score", "content_reasons",
+        "id", "risk", "level", "notified", "blocked_added", "number_reasons", "content_score", "content_reasons",
         "phrases", "transcribe_sec", "total_sec")}}
 
 
@@ -213,6 +237,31 @@ def notify_manual(result_id: str, token: str = Form(""), x_token: str | None = H
     if ok:
         logbook.update_notified(result_id)
     return {"ok": ok, "info": info}
+
+
+def unblock_number(number: str) -> bool:
+    """自動ブロックから外して家族にも知らせる (キーパッドと画面の共通処理)。"""
+    if not blocklist.remove(number):
+        return False
+    ok, info = notify.send_slack(notify.build_unblock_message(number))
+    print(f"[block] 解除しました (Slack: {'送信' if ok else info})")
+    return True
+
+
+@app.post("/unblock/{result_id}")
+def unblock(result_id: str, token: str = Form(""), x_token: str | None = Header(None)):
+    _auth(x_token or token)
+    r = next((r for r in logbook.recent(200) if r["id"] == result_id), None)
+    if r is None:
+        raise HTTPException(404, "結果が見つかりません")
+    ok = unblock_number(r.get("number", ""))
+    return HTMLResponse('<meta http-equiv="refresh" content="0;url=/">' + ("解除しました" if ok else "ブロックされていません"))
+
+
+@app.get("/api/blocklist")
+def api_blocklist():
+    from .number_check import mask
+    return [{"number": mask(n, show_last=2), "note": note} for n, note in blocklist.load().items()]
 
 
 # ---------------------------------------------------------------- 画面
@@ -247,6 +296,9 @@ def index():
         notified = "通知済み" if r.get("notified") else (
             f'<form method="post" action="/notify/{r["id"]}" style="display:inline">'
             f'<button>家族に通知</button></form>')
+        if r.get("number") and blocklist.is_blocked(r["number"]):
+            notified += (f' <form method="post" action="/unblock/{r["id"]}" style="display:inline">'
+                         f'<button>ブロック解除</button></form> <span class=meta>自動ブロック中</span>')
         transcript = highlight(r.get("transcript", ""), r.get("phrases", [])) or "<span class=meta>(音声なし)</span>"
         cards.append(
             f'<div class="card {r["level"]}"><div class="risk">危険度 {r["risk"]}/9 {LEVEL_JA[r["level"]]}</div>'

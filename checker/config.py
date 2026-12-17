@@ -77,6 +77,9 @@ SLACK_SHOW_EXCERPT = env_bool("SLACK_SHOW_EXCERPT", False)  # True で怪しい�
 
 # --- ファイル
 BLACKLIST_CSV = Path(env("BLACKLIST_CSV", str(DATA / "blacklist.csv")))
+AUTO_BLOCK_CSV = Path(env("AUTO_BLOCK_CSV", str(DATA / "auto_blocklist.csv")))
+AUTO_BLOCK = env_bool("AUTO_BLOCK", True)  # 音声 (内容) で危険度が AUTO_BLOCK_THRESHOLD 以上なら番号を自動ブロック
+AUTO_BLOCK_THRESHOLD = env_int("AUTO_BLOCK_THRESHOLD", NOTIFY_THRESHOLD)
 LOG_CSV = Path(env("LOG_CSV", str(DATA / "check_log.csv")))
 RESULTS_JSONL = Path(env("RESULTS_JSONL", str(DATA / "results.jsonl")))
 UPLOAD_DIR = Path(env("UPLOAD_DIR", str(DATA / "uploads")))

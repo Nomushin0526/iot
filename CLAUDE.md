@@ -149,6 +149,7 @@
 | `checker/hardware.py` | `ShiftRegister` / `Panel` / `NotifyButton` / `Keypad`。ピン・ビット割り当ては4章の表どおり |
 | `checker/transcribe.py` | faster-whisper（`WHISPER_MODEL`、既定 small、VADあり、定番の幻覚フレーズを除去） |
 | `checker/number_check.py` | 正規化（+81→0）、blacklist.csv 照合、国際/050/フリーダイヤル等のルール |
+| `checker/blocklist.py` | 自動ブロック（音声の判定で危険度7以上の番号を `data/auto_blocklist.csv` に追加し、次からは最低8。キーパッド C→番号→#（番号なしで直前の結果）か画面の「ブロック解除」で外す。`AUTO_BLOCK=0` で無効） |
 | `checker/countries.py` | 国際電話の国番号 → 国名（ネット不要。+1 はエリアコードでカリブ海の国を区別） |
 | `checker/content_check.py` | 伏せ字処理 → LLM（Anthropic / OpenAI / Ollama）→ 失敗時・キー無しはキーワード判定 |
 | `checker/risk.py` | 危険度 0〜9 と色の区分 |

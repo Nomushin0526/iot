@@ -63,10 +63,19 @@ def build_message(result: dict, manual: bool = False) -> str:
     lines.append("・計算: " + explain(result.get("number_score", 0), content_score,
                                     result.get("number_kind") == "blacklist", result["risk"]))
 
+    if result.get("blocked_added"):
+        lines.append("")
+        lines.append(":no_entry: この番号を自動ブロックリストに入れました。次に同じ番号から来たら最初から危険と表示します。"
+                     "間違いなら Pi のキーパッドで C → # （直前の番号）か、結果画面の「ブロック解除」で外せます。")
     if result["level"] == "red":
         lines.append("")
         lines.append("折り返す前に、本人に電話して確認してください。")
     return "\n".join(lines)
+
+
+def build_unblock_message(number: str) -> str:
+    shown = number if config.SLACK_SHOW_NUMBER else mask(number, show_last=2)
+    return f":white_check_mark: 番号 {shown} の自動ブロックを解除しました（誤検知の取り消し）。"
 
 
 def send_slack(text: str) -> tuple[bool, str]:
