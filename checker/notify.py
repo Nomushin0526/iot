@@ -4,23 +4,67 @@ import urllib.request
 
 from . import config
 from .number_check import mask
-from .risk import LEVEL_JA
+from .risk import LEVEL_JA, explain
+
+
+BACKEND_JA = {"classifier": "学習モデル", "keyword": "キーワード", "ollama": "Gemma (Ollama)",
+              "anthropic": "Claude API", "openai": "OpenAI API"}
+
+
+def excerpts(transcript: str, phrases: list[str], width: int = 15, limit: int = 2) -> list[str]:
+    """怪しい語句の前後の文を切り出し、語句を太字にする。名前・番号は伏せ字にする。"""
+    from .content_check import mask_pii
+    out = []
+    for p in phrases:
+        i = transcript.find(p)
+        if i < 0:
+            continue
+        before = transcript[max(0, i - width):i]
+        after = transcript[i + len(p):i + len(p) + width]
+        out.append(f"…{mask_pii(before)}*{p}*{mask_pii(after)}…")
+        if len(out) >= limit:
+            break
+    return out
 
 
 def build_message(result: dict, manual: bool = False) -> str:
+    """家族向けの通知文。危険度だけでなく「どこを見てそう判定したか」の内訳も書く。"""
     number = result.get("number", "")
     shown = number if config.SLACK_SHOW_NUMBER else mask(number, show_last=2)
     icon = {"red": ":rotating_light:", "yellow": ":warning:", "green": ":white_check_mark:"}[result["level"]]
     lines = [
         f"{icon} *留守電チェック: 危険度 {result['risk']}/9 ({LEVEL_JA[result['level']]})*"
         + ("  ※ボタンから手動通知" if manual else ""),
-        f"番号: {shown or '不明'}  ({' / '.join(result.get('number_reasons', [])) or '-'})",
+        f"番号: {shown or '不明'}",
     ]
-    if result.get("content_reasons"):
-        lines.append("内容: " + " / ".join(result["content_reasons"][:4]))
-    if result.get("phrases"):
-        lines.append("気になる語句: " + "、".join(f"「{p}」" for p in result["phrases"][:5]))
+    if result.get("number_country"):
+        lines.append(f"発信国: *{result['number_country']}*（国番号 +{result['number_country_code']}）")
+
+    lines.append("")
+    lines.append("*判定の内訳*")
+    lines.append(f"・番号 {result.get('number_score', 0):.2f}点: "
+                 + (" / ".join(result.get("number_reasons", [])) or "-"))
+    content_score = result.get("content_score")
+    if content_score is None:
+        lines.append("・内容: 音声なし（番号だけで判定）")
+    else:
+        backend = BACKEND_JA.get(result.get("content_backend", ""), result.get("content_backend", ""))
+        reasons = [r for r in result.get("content_reasons", []) if not r.startswith("学習モデルが反応した")]
+        lines.append(f"・内容 {content_score:.2f}点（{backend}）" + (": " + " / ".join(reasons[:3]) if reasons else ""))
+        if result.get("evidence"):
+            ev = result["evidence"]
+            ev = [t for t in ev if not any(t != u and t in u for u in ev)]  # 「を押」と「番を押」なら長い方だけ
+            lines.append("　学習モデルが反応した文字列: " + "・".join(f"「{t}」" for t in ev[:5]))
+        if result.get("phrases"):
+            lines.append("　怪しい語句: " + "、".join(f"「{p}」" for p in result["phrases"][:5]))
+            if config.SLACK_SHOW_EXCERPT:
+                for ex in excerpts(result.get("transcript", ""), result["phrases"]):
+                    lines.append(f"　　{ex}")
+    lines.append("・計算: " + explain(result.get("number_score", 0), content_score,
+                                    result.get("number_kind") == "blacklist", result["risk"]))
+
     if result["level"] == "red":
+        lines.append("")
         lines.append("折り返す前に、本人に電話して確認してください。")
     return "\n".join(lines)
 

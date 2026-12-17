@@ -381,3 +381,55 @@ def test_traditional_chinese_normalized():
     r = keyword_score("出入國管理局通知，您的護照涉嫌洗錢，請按一")
     assert "大使館・入管・国際宅配" in r.reasons and "中国語の詐欺定型句" in r.reasons
     assert all(p in "出入國管理局通知，您的護照涉嫌洗錢，請按一" for p in r.phrases)  # ハイライトは元の文の語句
+
+
+# ---------------------------------------------------------------- 発信国・通知の内訳
+def test_country_of_international_numbers():
+    from checker.countries import country_of
+    assert country_of("+12025550100") == ("1", "アメリカ・カナダ")
+    assert country_of("+18765550101") == ("1-876", "ジャマイカ")   # +1 のカリブ海の国はエリアコードで見分ける
+    assert country_of("+85212345678") == ("852", "香港")            # 長い国番号を優先 (+85 ではない)
+    assert country_of("01044207946000") == ("44", "イギリス")       # 010 発信も読む
+    assert country_of("+999123") is None
+    assert country_of("09012345678") is None
+
+
+def test_number_check_reports_country():
+    from checker.number_check import check_number
+    r = check_number("+86 10 1234 5678", {})
+    assert r.kind == "international" and r.country == "中国" and r.country_code == "86"
+    assert "中国" in r.reasons[0]
+    assert check_number("09012345678", {}).country == ""
+
+
+def test_slack_message_shows_breakdown_and_country():
+    from checker import notify
+    result = {"risk": 8, "level": "red", "number": "+18765550101", "number_score": 0.8,
+              "number_reasons": ["国際電話 (ジャマイカ +1-876)"], "number_kind": "international",
+              "number_country": "ジャマイカ", "number_country_code": "1-876",
+              "content_score": 0.91, "content_backend": "classifier",
+              "content_reasons": ["学習モデルが反応した文字列: 「番を押」", "番号を押す指示"],
+              "evidence": ["を押", "番を押"], "phrases": ["1番を押して"],
+              "transcript": "在留資格に問題があります。1番を押してください"}
+    msg = notify.build_message(result)
+    assert "発信国: *ジャマイカ*" in msg
+    assert "判定の内訳" in msg and "番号 0.80点" in msg and "内容 0.91点（学習モデル）" in msg
+    assert "「番を押」" in msg and "「を押」" not in msg      # 短い方の重複は出さない
+    assert "計算: 内容 0.91×0.75" in msg and "危険度 8" in msg
+    assert "+18765550101" not in msg                         # 番号は伏せる
+    assert "在留資格" not in msg                             # 既定では文の抜粋は送らない
+
+
+def test_slack_excerpt_is_opt_in(monkeypatch):
+    from checker import config, notify
+    monkeypatch.setattr(config, "SLACK_SHOW_EXCERPT", True)
+    result = {"risk": 3, "level": "green", "number": "", "number_score": 0.5, "number_reasons": [],
+              "content_score": 0.2, "content_backend": "keyword", "content_reasons": [],
+              "phrases": ["ATM"], "transcript": "明日ATMでお金をおろしてきます"}
+    assert "*ATM*" in notify.build_message(result)
+
+
+def test_risk_explain_number_only_and_blacklist():
+    from checker.risk import explain
+    assert explain(0.8, None, False, 7) == "番号のみで判定: 0.80 × 9 = 7.2 → 危険度 7"
+    assert "最低 8" in explain(1.0, None, True, 9)

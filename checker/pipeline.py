@@ -38,12 +38,13 @@ def run_check(audio_path: str | None = None, number: str = "", source: str = "ap
         result["transcript"] = text or ""
 
         nr = check_number(number, load_blacklist(config.BLACKLIST_CSV))
-        result.update(number=nr.number, number_score=nr.score, number_reasons=nr.reasons, number_kind=nr.kind)
+        result.update(number=nr.number, number_score=nr.score, number_reasons=nr.reasons, number_kind=nr.kind,
+                      number_country=nr.country, number_country_code=nr.country_code)
 
         if text is not None:
             cr = check_content(text, content_backend)
             result.update(content_score=cr.score, phrases=cr.phrases, content_reasons=cr.reasons,
-                          content_backend=cr.backend, content_error=cr.error)
+                          content_backend=cr.backend, content_error=cr.error, evidence=cr.evidence)
             content_score = cr.score
         else:
             content_score = None  # 番号のみ (キーパッド入力)

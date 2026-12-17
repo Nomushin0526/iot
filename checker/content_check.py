@@ -22,6 +22,7 @@ class ContentResult:
     reasons: list[str] = field(default_factory=list)
     backend: str = "keyword"
     error: str = ""
+    evidence: list[str] = field(default_factory=list)  # 学習モデルが詐欺寄りに強く反応した文字列
 
 
 # ---------------------------------------------------------------- 伏せ字 (外部送信前)
@@ -218,7 +219,8 @@ def check_content(text: str, backend: str | None = None) -> ContentResult:
             # 詐欺寄りと判定したときだけ、効いた文字列を根拠として出す (安全なのに「反応した」と出ると紛らわしい)
             reasons = (["学習モデルが反応した文字列: " + "・".join(f"「{t}」" for t in top)]
                        if top and score >= 0.5 else []) + kw.reasons
-            return ContentResult(round(score, 3), kw.phrases, reasons[:5], "classifier")
+            return ContentResult(round(score, 3), kw.phrases, reasons[:5], "classifier",
+                                 evidence=top if score >= 0.5 else [])
         except Exception as e:
             fallback = keyword_score(text)
             fallback.error = f"classifier failed: {type(e).__name__}: {str(e)[:150]}"

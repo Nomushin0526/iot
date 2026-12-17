@@ -149,9 +149,10 @@
 | `checker/hardware.py` | `ShiftRegister` / `Panel` / `NotifyButton` / `Keypad`。ピン・ビット割り当ては4章の表どおり |
 | `checker/transcribe.py` | faster-whisper（`WHISPER_MODEL`、既定 small、VADあり、定番の幻覚フレーズを除去） |
 | `checker/number_check.py` | 正規化（+81→0）、blacklist.csv 照合、国際/050/フリーダイヤル等のルール |
+| `checker/countries.py` | 国際電話の国番号 → 国名（ネット不要。+1 はエリアコードでカリブ海の国を区別） |
 | `checker/content_check.py` | 伏せ字処理 → LLM（Anthropic / OpenAI / Ollama）→ 失敗時・キー無しはキーワード判定 |
 | `checker/risk.py` | 危険度 0〜9 と色の区分 |
-| `checker/notify.py` / `logbook.py` | Slack 通知 / CSV・JSONL ログ |
+| `checker/notify.py` / `logbook.py` | Slack 通知（発信国と判定の内訳つき。`SLACK_SHOW_EXCERPT=1` で怪しい語句の前後の文も送る） / CSV・JSONL ログ |
 | `checker/evaluate.py` | 正解率・検出率・誤検知率・混同行列 |
 | `run_server.py` | 起動用（Thonny で実行） |
 | `deploy/fraud-checker.service` | systemd |

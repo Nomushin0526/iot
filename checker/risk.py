@@ -21,6 +21,23 @@ def combine(number_score: float, content_score: float | None, blacklisted: bool 
     return risk
 
 
+def explain(number_score: float, content_score: float | None, blacklisted: bool, risk: int) -> str:
+    """危険度の計算過程を1行の文章にする (通知・画面で「なぜこの数字か」を見せる)。"""
+    if content_score is None:
+        text = f"番号のみで判定: {number_score:.2f} × 9 = {number_score * 9:.1f}"
+    else:
+        mixed = CONTENT_WEIGHT * content_score + NUMBER_WEIGHT * number_score
+        text = (f"内容 {content_score:.2f}×{CONTENT_WEIGHT:g} ＋ 番号 {number_score:.2f}×{NUMBER_WEIGHT:g}"
+                f" = {mixed:.2f}")
+        if content_score > mixed:
+            text += f" → 内容だけの点数 {content_score:.2f} の方が高いのでそちらを採用"
+        text += f" → ×9 = {max(mixed, content_score) * 9:.1f}"
+    text += f" → 危険度 {risk}"
+    if blacklisted:
+        text += "（危険番号リストに一致したため最低 8）"
+    return text
+
+
 def level(risk: int) -> str:
     """安全=green (0〜3) / 注意=yellow (4〜6) / 危険=red (7〜9)。表示色と同じ区分。"""
     return "green" if risk <= 3 else "yellow" if risk <= 6 else "red"

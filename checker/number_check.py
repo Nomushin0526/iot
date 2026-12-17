@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .countries import country_of
+
 
 @dataclass
 class NumberResult:
@@ -11,6 +13,8 @@ class NumberResult:
     score: float
     reasons: list[str] = field(default_factory=list)
     kind: str = "unknown"  # international / ip_phone / mobile / toll_free / landline / hidden / invalid
+    country: str = ""      # 国際電話のときの国・地域名 (例: アメリカ・カナダ)
+    country_code: str = "" # 国番号 (例: 1, 86, 1-876)
 
 
 def normalize(raw: str) -> str:
@@ -60,10 +64,10 @@ def check_number(raw: str, blacklist: dict[str, str]) -> NumberResult:
         note = blacklist[n]
         rules.append((1.0, "blacklist", "危険番号リストに一致" + (f" ({note})" if note else "")))
 
-    if n.startswith("+"):
-        rules.append((0.8, "international", f"国際電話 (国番号 +{n[1:4]}…)"))
-    elif n.startswith("010"):
-        rules.append((0.8, "international", "国際電話 (010発信)"))
+    country = country_of(n)
+    if n.startswith("+") or n.startswith("010"):
+        where = f"{country[1]} +{country[0]}" if country else "国番号不明"
+        rules.append((0.8, "international", f"国際電話 ({where})"))
     elif n.startswith("050"):
         rules.append((0.5, "ip_phone", "050 (IP電話。詐欺で使われやすい)"))
     elif n.startswith(("0120", "0800")):
@@ -80,4 +84,5 @@ def check_number(raw: str, blacklist: dict[str, str]) -> NumberResult:
         return NumberResult(n, 0.3, ["判別できない番号"], "unknown")
     score = max(r[0] for r in rules)
     kind = max(rules, key=lambda r: r[0])[1]
-    return NumberResult(n, score, [r[2] for r in rules], kind)
+    return NumberResult(n, score, [r[2] for r in rules], kind,
+                        country=country[1] if country else "", country_code=country[0] if country else "")

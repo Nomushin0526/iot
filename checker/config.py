@@ -73,6 +73,7 @@ SLACK_BOT_TOKEN = env("SLACK_BOT_TOKEN")    # Webhook の代わりに Bot トー
 SLACK_CHANNEL = env("SLACK_CHANNEL")        # Bot トークンを使うときの送り先チャンネル ID (C...)
 NOTIFY_THRESHOLD = env_int("NOTIFY_THRESHOLD", 7)  # 危険度がこれ以上で自動通知
 SLACK_SHOW_NUMBER = env_bool("SLACK_SHOW_NUMBER", False)  # True で番号を伏せずに送る
+SLACK_SHOW_EXCERPT = env_bool("SLACK_SHOW_EXCERPT", False)  # True で怪しい語句の前後の文 (名前・番号は伏せ字) も送る
 
 # --- ファイル
 BLACKLIST_CSV = Path(env("BLACKLIST_CSV", str(DATA / "blacklist.csv")))
