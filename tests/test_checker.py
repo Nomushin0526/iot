@@ -609,3 +609,14 @@ def test_browser_form_check_and_block():
         assert res.status_code == 200 and 'url=/' in res.text
         assert blocklist.is_blocked("+861000000000")
         assert "ブロック解除" in client.get("/").text
+
+
+def test_page_explains_block_for_old_records():
+    """理由の項目がない古い記録でも、番号なしなら「番号が分からない」と出す。"""
+    from fastapi.testclient import TestClient
+    from checker import server, logbook
+    logbook.append({"id": "old1", "time": "2026-12-01T10:00:00", "source": "iphone", "number": "", "risk": 8,
+                    "level": "red", "content_score": 0.9, "number_score": 0.5, "number_kind": "hidden",
+                    "transcript": "警察です", "notified": True})
+    with TestClient(server.app) as client:
+        assert "自動ブロック: 番号が分からないためブロックできませんでした" in client.get("/").text

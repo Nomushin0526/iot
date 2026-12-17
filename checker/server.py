@@ -358,14 +358,20 @@ def index():
                 why = "自動ブロックは無効 (.env の AUTO_BLOCK=0)"
             elif r.get("block_skipped"):
                 why = r["block_skipped"]
+            elif not r.get("number") and r.get("content_score") is not None and r["risk"] >= config.AUTO_BLOCK_THRESHOLD:
+                why = "番号が分からないためブロックできませんでした"
             elif r.get("blocked_added"):
                 why = "ブロック解除済み"
             elif r.get("content_score") is None:
                 why = "番号だけの判定なのでブロックしない"
             elif r["risk"] < config.AUTO_BLOCK_THRESHOLD:
                 why = f"危険度が {config.AUTO_BLOCK_THRESHOLD} 未満なのでブロックしない"
+            elif r.get("number_kind") == "blacklist":
+                why = "危険番号リストに登録済みの番号です"
+            elif "block_skipped" not in r and "blocked_added" not in r:
+                why = "自動ブロックを入れる前の判定のため対象外"
             else:
-                why = "ブロックしていない"
+                why = "ブロックしていない (外部から解除された可能性)"
             notified += f' <span class=meta>自動ブロック: {html.escape(why)}</span>'
         shown_number = mask(r["number"], show_last=2) if r.get("number") else "なし (非通知・未入力)"
         calc = explain(r.get("number_score", 0), r.get("content_score"), r.get("number_kind") == "blacklist", r["risk"]) \
