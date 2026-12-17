@@ -529,3 +529,22 @@ def test_page_highlight_evidence():
     assert '<u class=ev>番を押</u>' in out
     assert "&lt;受け取る&gt;" in out  # HTML はエスケープされる
     assert highlight("", ["x"]) == ""
+
+
+def test_gloss_chinese_evidence():
+    from checker.gloss import gloss, is_foreign
+    from checker import notify
+    assert gloss("请按") == "押してください"
+    assert gloss("按一") == "1を押す"
+    assert gloss("您的") == "あなたの"
+    assert gloss("您的账户") == "あなたの・口座"
+    assert gloss("還付金を") is None  # 日本語には付けない
+    r = {"risk": 7, "level": "red", "number": "", "number_score": 0.5, "number_reasons": ["番号が不明"],
+         "number_kind": "unknown", "content_score": 0.75, "content_backend": "classifier",
+         "content_reasons": ["中国語の詐欺定型句"], "evidence": ["请按", "人员"], "phrases": ["按一"],
+         "language": "zh", "transcript": "您好，这里是移民局。请按一转人工服务人员。"}
+    assert is_foreign(r)
+    msg = notify.build_message(r)
+    assert "「请按」(押してください)" in msg and "「按一」(1を押す)" in msg and "「人员」(職員・担当者)" in msg
+    r_ja = dict(r, language="ja", evidence=["重要"], phrases=["キャッシュカード"])
+    assert "(重要な)" not in notify.build_message(r_ja)

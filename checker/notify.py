@@ -4,6 +4,7 @@ import urllib.request
 
 from . import config
 from .number_check import mask
+from .gloss import is_foreign, with_gloss
 from .risk import LEVEL_JA, explain
 
 
@@ -48,15 +49,18 @@ def build_message(result: dict, manual: bool = False) -> str:
     if content_score is None:
         lines.append("・内容: 音声なし（番号だけで判定）")
     else:
+        foreign = is_foreign(result)
         backend = BACKEND_JA.get(result.get("content_backend", ""), result.get("content_backend", ""))
         reasons = [r for r in result.get("content_reasons", []) if not r.startswith("学習モデルが反応した")]
         lines.append(f"・内容 {content_score:.2f}点（{backend}）" + (": " + " / ".join(reasons[:3]) if reasons else ""))
         if result.get("evidence"):
             ev = result["evidence"]
             ev = [t for t in ev if not any(t != u and t in u for u in ev)]  # 「を押」と「番を押」なら長い方だけ
-            lines.append("　学習モデルが反応した文字列: " + "・".join(f"「{t}」" for t in ev[:5]))
+            fmt = with_gloss if foreign else (lambda t: f"「{t}」")
+            lines.append("　学習モデルが反応した文字列: " + "・".join(fmt(t) for t in ev[:5]))
         if result.get("phrases"):
-            lines.append("　怪しい語句: " + "、".join(f"「{p}」" for p in result["phrases"][:5]))
+            fmt = with_gloss if foreign else (lambda t: f"「{t}」")
+            lines.append("　怪しい語句: " + "、".join(fmt(p) for p in result["phrases"][:5]))
             if config.SLACK_SHOW_EXCERPT:
                 for ex in excerpts(result.get("transcript", ""), result["phrases"]):
                     lines.append(f"　　{ex}")

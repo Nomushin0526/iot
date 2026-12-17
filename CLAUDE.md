@@ -151,6 +151,7 @@
 | `checker/number_check.py` | 正規化（+81→0）、blacklist.csv 照合、国際/050/フリーダイヤル等のルール |
 | `checker/blocklist.py` | 自動ブロック（音声の判定で危険度7以上の番号を `data/auto_blocklist.csv` に追加し、次からは最低8。キーパッド C→番号→#（番号なしで直前の結果）か画面の「ブロック解除」で外す。`AUTO_BLOCK=0` で無効） |
 | `data/number_alloc.csv` | 総務省「電気通信番号指定状況」（令和8年12月1日時点）から作った 番号の先頭→割り当て先の表。`tools/build_number_alloc.py` で更新（要 openpyxl・xlrd）。どの会社にも割り当てられていない国内番号は「存在しない番号」として 0.6 点 |
+| `checker/gloss.py` | 中国語・英語の根拠の語句に日本語の意味を付ける小さな辞書（日本語以外の留守電だけ。Slack と結果画面に表示）|
 | `checker/countries.py` | 国際電話の国番号 → 国名（ネット不要。+1 はエリアコードでカリブ海の国を区別） |
 | `checker/content_check.py` | 伏せ字処理 → LLM（Anthropic / OpenAI / Ollama）→ 失敗時・キー無しはキーワード判定 |
 | `checker/risk.py` | 危険度 0〜9 と色の区分 |

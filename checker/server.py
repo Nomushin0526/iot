@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import blocklist, config, logbook, notify
 from .pipeline import run_check
+from .gloss import gloss, is_foreign
 from .risk import LEVEL_JA, explain
 
 
@@ -319,12 +320,19 @@ def index():
             if "number_score" in r else ""
         if r.get("evidence"):
             calc = "赤=キーワード / 黄=学習モデルが反応した文字列 ・ " + calc
+        meaning = ""
+        if is_foreign(r):
+            terms = list(dict.fromkeys(r.get("phrases", []) + r.get("evidence", [])))
+            terms = [t for t in terms if not any(t != u and t in u for u in terms)]
+            glossed = [f"{t} = {gloss(t)}" for t in terms if gloss(t)]
+            if glossed:
+                meaning = f'<div class="calc">意味: {html.escape(" / ".join(glossed))}</div>'
         transcript = highlight(r.get("transcript", ""), r.get("phrases", []), r.get("evidence", [])) or "<span class=meta>(音声なし)</span>"
         cards.append(
             f'<div class="card {r["level"]}"><div class="risk">危険度 {r["risk"]}/9 {LEVEL_JA[r["level"]]}</div>'
             f'<div class="meta">{html.escape(r["time"])} ・ {html.escape(r["source"])} ・ '
             f'{html.escape(r.get("content_backend", "番号のみ"))} ・ 処理 {r.get("total_sec", "-")}秒</div>'
             f'<div class="text">{transcript}</div><div class="meta">{html.escape(reasons)}</div>'
-            f'<div class="calc">{html.escape(calc)}</div>'
+            f'{meaning}<div class="calc">{html.escape(calc)}</div>'
             f'<div style="margin-top:8px">{notified}</div></div>')
     return PAGE.format(cards="".join(cards) or "<p>まだ結果がありません</p>")
