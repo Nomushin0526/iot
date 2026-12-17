@@ -520,3 +520,12 @@ def test_unassigned_number_is_suspicious():
     assert any("割り当てていない" in x for x in r.reasons)
     assert check_number("+12025550100", {}).kind == "international"  # 国際電話は照合しない
     assert check_number("0312", {}).kind == "invalid"                # 桁数がおかしい番号は桁数の指摘だけ
+
+
+def test_page_highlight_evidence():
+    from checker.server import highlight
+    out = highlight("還付金を<受け取る>には1番を押して", ["還付金"], ["番を押", "を押"])
+    assert "<mark>還付金</mark>" in out
+    assert '<u class=ev>番を押</u>' in out
+    assert "&lt;受け取る&gt;" in out  # HTML はエスケープされる
+    assert highlight("", ["x"]) == ""

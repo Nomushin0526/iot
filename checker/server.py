@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import blocklist, config, logbook, notify
 from .pipeline import run_check
-from .risk import LEVEL_JA
+from .risk import LEVEL_JA, explain
 
 
 # ---------------------------------------------------------------- ハードウェア
@@ -265,13 +265,27 @@ def api_blocklist():
 
 
 # ---------------------------------------------------------------- 画面
-def highlight(text: str, phrases: list[str]) -> str:
-    out = html.escape(text)
-    for p in sorted(set(phrases), key=len, reverse=True):
-        ep = html.escape(p)
-        if ep:
-            out = re.sub(re.escape(ep), lambda m: f"<mark>{m.group(0)}</mark>", out)
-    return out
+def highlight(text: str, phrases: list[str], evidence: list[str] | None = None) -> str:
+    """怪しい語句 (キーワード) は赤、学習モデルが反応した文字列は黄色の下線で示す。"""
+    if not text:
+        return ""
+    marks = [0] * len(text)  # 0=なし 1=学習モデル 2=キーワード (キーワード優先)
+    for kind, words in ((1, evidence or []), (2, phrases)):
+        for w in set(words):
+            if len(w.strip()) < (2 if kind == 1 else 1):  # 学習モデルの1文字 (「の」など) は目障りなので出さない
+                continue
+            for m in re.finditer(re.escape(w), text):
+                for i in range(m.start(), m.end()):
+                    marks[i] = max(marks[i], kind)
+    out, i = [], 0
+    while i < len(text):
+        j = i
+        while j < len(text) and marks[j] == marks[i]:
+            j += 1
+        seg = html.escape(text[i:j])
+        out.append(seg if marks[i] == 0 else (f"<mark>{seg}</mark>" if marks[i] == 2 else f"<u class=ev>{seg}</u>"))
+        i = j
+    return "".join(out)
 
 
 PAGE = """<!doctype html><html lang="ja"><head><meta charset="utf-8">
@@ -284,6 +298,8 @@ h1{{font-size:20px;margin:0 0 12px}}
 .risk{{font-size:28px;font-weight:bold}} .meta{{color:#71717a;font-size:13px}}
 .text{{margin:8px 0;line-height:1.7;white-space:pre-wrap}}
 mark{{background:#fecaca;color:#b91c1c;font-weight:bold;padding:0 2px;border-radius:3px}}
+u.ev{{text-decoration:none;background:#fef3c7;border-bottom:2px solid #d97706}}
+.calc{{font-size:13px;color:#3f3f46;margin-top:6px}}
 button{{padding:6px 12px;border-radius:6px;border:1px solid #a1a1aa;background:#fff;cursor:pointer}}
 </style></head><body><h1>留守電 詐欺チェッカー</h1>{cards}</body></html>"""
 
@@ -299,11 +315,16 @@ def index():
         if r.get("number") and blocklist.is_blocked(r["number"]):
             notified += (f' <form method="post" action="/unblock/{r["id"]}" style="display:inline">'
                          f'<button>ブロック解除</button></form> <span class=meta>自動ブロック中</span>')
-        transcript = highlight(r.get("transcript", ""), r.get("phrases", [])) or "<span class=meta>(音声なし)</span>"
+        calc = explain(r.get("number_score", 0), r.get("content_score"), r.get("number_kind") == "blacklist", r["risk"]) \
+            if "number_score" in r else ""
+        if r.get("evidence"):
+            calc = "赤=キーワード / 黄=学習モデルが反応した文字列 ・ " + calc
+        transcript = highlight(r.get("transcript", ""), r.get("phrases", []), r.get("evidence", [])) or "<span class=meta>(音声なし)</span>"
         cards.append(
             f'<div class="card {r["level"]}"><div class="risk">危険度 {r["risk"]}/9 {LEVEL_JA[r["level"]]}</div>'
             f'<div class="meta">{html.escape(r["time"])} ・ {html.escape(r["source"])} ・ '
             f'{html.escape(r.get("content_backend", "番号のみ"))} ・ 処理 {r.get("total_sec", "-")}秒</div>'
             f'<div class="text">{transcript}</div><div class="meta">{html.escape(reasons)}</div>'
+            f'<div class="calc">{html.escape(calc)}</div>'
             f'<div style="margin-top:8px">{notified}</div></div>')
     return PAGE.format(cards="".join(cards) or "<p>まだ結果がありません</p>")
